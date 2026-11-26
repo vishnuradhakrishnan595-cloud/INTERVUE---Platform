@@ -1,3 +1,5 @@
+import logging
+
 from django.shortcuts import get_object_or_404
 
 from rest_framework import status
@@ -40,6 +42,15 @@ from .serializers import (
 )
 
 from .utils import log_action
+
+from notifications.services import (
+    BrevoEmailError,
+    send_company_registration_confirmation,
+    send_password_change_confirmation,
+    send_welcome_email,
+)
+
+logger = logging.getLogger(__name__)
 
 
 # ================================================================
@@ -126,6 +137,11 @@ class CandidateRegisterView(APIView):
             user=user,
         )
 
+        try:
+            send_welcome_email(user)
+        except BrevoEmailError:
+            logger.exception("Candidate welcome email could not be submitted to Brevo")
+
         return Response(
             {
                 "user": UserSerializer(user).data,
@@ -166,6 +182,11 @@ class CompanyRegisterView(APIView):
             user.company_id,
             user=user,
         )
+
+        try:
+            send_company_registration_confirmation(user)
+        except BrevoEmailError:
+            logger.exception("Company registration email could not be submitted to Brevo")
 
         return Response(
             {
@@ -318,6 +339,11 @@ class ChangePasswordView(APIView):
             request.user.pk,
             user=request.user,
         )
+
+        try:
+            send_password_change_confirmation(request.user)
+        except BrevoEmailError:
+            logger.exception("Password change email could not be submitted to Brevo")
 
         return Response(
             {

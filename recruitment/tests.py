@@ -1,4 +1,5 @@
 import tempfile
+from unittest.mock import Mock, patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
@@ -16,7 +17,7 @@ B.Tech in Computer Science
 """
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(), BREVO_API_KEY="")
 class HiringFlowTests(APITestCase):
     def auth(self, token):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
@@ -161,3 +162,62 @@ class CandidatePortfolioTests(APITestCase):
             "github": "https://example.com/not-github",
         }, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(), BREVO_API_KEY="test-key", BREVO_SENDER_EMAIL="sender@intervue.example")
+class OfferSendEmailTests(APITestCase):
+    def setUp(self):
+        from accounts.models import Company, User
+        from recruitment.models import Application, Job, Offer
+
+        self.company = Company.objects.create(name="Offer Test Company", email="offers@example.com")
+        self.hr = User.objects.create_user(
+            email="offer-hr@example.com",
+            password=PWD,
+            first_name="Offer",
+            role="hr",
+            company=self.company,
+        )
+        self.candidate = User.objects.create_user(
+            email="offer-candidate@example.com",
+            password=PWD,
+            first_name="Candidate",
+            role="candidate",
+        )
+        job = Job.objects.create(company=self.company, title="Senior Engineer", description="Build systems")
+        application = Application.objects.create(job=job, candidate=self.candidate, status="selected")
+        self.offer = Offer.objects.create(
+            application=application,
+            position="Senior Engineer",
+            salary="1500000",
+            currency="INR",
+            joining_date="2027-01-15",
+            expiry_date="2027-01-10",
+            created_by=self.hr,
+        )
+        login = self.client.post("/api/auth/login/", {"email": self.hr.email, "password": PWD}, format="json")
+        self.assertEqual(login.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+
+    @patch("notifications.services.requests.post", side_effect=__import__("requests").Timeout())
+    def test_failure_keeps_offer_draft(self, post):
+        response = self.client.post(f"/api/offers/{self.offer.pk}/send/", {}, format="json")
+        self.offer.refresh_from_db()
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.offer.status, "draft")
+
+    @patch("notifications.services.requests.post")
+    def test_acceptance_changes_offer_to_sent_and_has_attachment(self, post):
+        response_mock = Mock()
+        response_mock.raise_for_status.return_value = None
+        response_mock.json.return_value = {"messageId": "offer-message-id"}
+        post.return_value = response_mock
+
+        response = self.client.post(f"/api/offers/{self.offer.pk}/send/", {}, format="json")
+        self.offer.refresh_from_db()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.offer.status, "sent")
+        payload = post.call_args.kwargs["json"]
+        self.assertIn("attachment", payload)
+        self.assertEqual(payload["attachment"][0]["name"], f"offer_{self.offer.application.pk}.pdf")

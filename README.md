@@ -91,5 +91,38 @@ python manage.py runserver
   Celery worker and set `CODE_EXECUTION_ENABLED=False` on the web tier.
 * Set `DJANGO_DEBUG=False`, a real `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, HTTPS and `CORS_ALLOWED_ORIGINS`.
 * Put uploaded media on object storage (S3/GCS); add virus scanning for resumes.
-* Not included yet (natural next steps): Celery/Redis tasks, Django Channels/WebRTC signalling, the computer-vision
-  worker that produces `integrity-events`, email delivery for notifications.
+
+## Brevo email communication
+
+Set these server-only values in `server/.env`:
+
+```text
+BREVO_API_KEY=your-brevo-api-key
+BREVO_SENDER_EMAIL=verified-sender@example.com
+BREVO_SENDER_NAME=INTERVUE
+BREVO_WEBHOOK_SECRET=optional-random-webhook-secret
+FRONTEND_URL=http://localhost:5173
+```
+
+* Verify the sender address or domain in Brevo before production use.
+* Never place the Brevo API key or webhook secret in React/Vite environment variables.
+* Transactional email is submitted to `https://api.brevo.com/v3/smtp/email`.
+* A successful HTTP response means Brevo accepted the submission; it does not prove inbox delivery.
+* Configure Brevo delivered-event webhooks to `POST /api/notifications/brevo-webhook/`.
+* When `BREVO_WEBHOOK_SECRET` is set, send it in `X-Brevo-Webhook-Secret`.
+* Communication history is available at `/api/notifications/email-history/` and is role-scoped.
+* Offer sending remains at `POST /api/offers/<id>/send/`; it generates a PDF, submits the attachment to Brevo and changes the offer to `sent` only after acceptance.
+* Automated tests mock `requests.post` and must not send real email.
+
+Run backend validation:
+
+```powershell
+python manage.py test accounts.tests notifications.tests recruitment.tests
+python manage.py check
+```
+
+Run frontend validation:
+
+```powershell
+npm run build
+```

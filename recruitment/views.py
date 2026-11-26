@@ -1,4 +1,5 @@
 from datetime import timedelta
+import logging
 
 from django.db import transaction
 from django.db.models import Avg, Count, Q
@@ -18,6 +19,8 @@ from accounts.utils import log_action
 
 from ai_engine.models import AIRunLog
 from ai_engine.services import resume_parser
+
+from notifications.services import BrevoEmailError, send_application_confirmation_email, send_offer_letter_email
 
 from . import code_runner, services
 from .models import (
@@ -59,6 +62,8 @@ from .serializers import (
 
 SA = User.Role.SUPER_ADMIN
 CAND = User.Role.CANDIDATE
+
+logger = logging.getLogger(__name__)
 
 
 # ============================================================
@@ -694,6 +699,11 @@ class ApplicationListCreateView(APIViewListCreate):
             ),
             "application",
         )
+
+        try:
+            send_application_confirmation_email(app)
+        except BrevoEmailError as e:
+            logging.error(f"Failed to send application confirmation email: {e}")
 
 
 class ApplicationDetailView(APIViewRetrieve):
@@ -1657,8 +1667,13 @@ class OfferSendView(APIView):
             pk=pk,
         )
 
-        if offer.status != "draft":
-            raise ValidationError("Offer was already sent.")
+        try:
+            pdf_bytes = services.build_offer_pdf(offer)
+            send_offer_letter_email(offer, pdf_bytes)
+        except BrevoEmailError:
+            raise ValidationError({
+                "email": "Offer email could not be submitted to Brevo. The offer remains draft."
+            })
 
         offer.status = "sent"
         offer.sent_at = timezone.now()

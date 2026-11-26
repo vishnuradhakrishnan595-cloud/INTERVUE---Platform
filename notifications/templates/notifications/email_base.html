@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+</head>
+<body style="margin:0;padding:0;background:#eef7f2;font-family:Arial,'Helvetica Neue',sans-serif;color:#04352d;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7f2;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #c8e9d8;">
+          <tr>
+            <td style="background:#04352d;padding:24px 32px;color:#ffffff;font-size:24px;font-weight:700;">
+              INTERVUE
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px;color:#04352d;">
+              <h1 style="margin:0 0 16px;font-size:22px;line-height:1.35;">{{ title }}</h1>
+              <p style="margin:0 0 16px;font-size:16px;line-height:1.6;">{{ greeting }}</p>
+              <div style="font-size:16px;line-height:1.65;color:#245247;">{{ content|safe }}</div>
+              {% if action_url and action_label %}
+              <table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:24px;">
+                <tr>
+                  <td style="border-radius:8px;background:#0e9f63;">
+                    <a href="{{ action_url }}" style="display:inline-block;padding:12px 20px;color:#ffffff;text-decoration:none;font-weight:700;">{{ action_label }}</a>
+                  </td>
+                </tr>
+              </table>
+              {% endif %}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 32px;background:#f3fbf7;color:#527667;font-size:13px;line-height:1.5;border-top:1px solid #c8e9d8;">
+              <strong>INTERVUE</strong> — Intelligent hiring platform.
+              {% if support_email %}<br>Support: {{ support_email }}{% endif %}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

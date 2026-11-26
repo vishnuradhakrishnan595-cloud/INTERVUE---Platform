@@ -2,6 +2,8 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from decouple import config
+
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -38,6 +40,8 @@ INSTALLED_APPS = [
     
     "interviews",
     "ai_engine",
+
+    "notifications",
 ]
 
 # Django Channels Configuration
@@ -82,6 +86,48 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
+
+
+
+# BREVO EMAIL CONFIGURATION
+
+BREVO_API_KEY = config("BREVO_API_KEY", default="")
+
+BREVO_SENDER_EMAIL = config("BREVO_SENDER_EMAIL", default="")
+
+BREVO_SENDER_NAME = config(
+    "BREVO_SENDER_NAME",
+    default="INTERVUE"
+)
+
+BREVO_WEBHOOK_SECRET = config("BREVO_WEBHOOK_SECRET", default="")
+
+
+
+# ==========================================
+# GOOGLE GMAIL API CONFIGURATION
+# ==========================================
+
+GOOGLE_CLIENT_ID = config("GOOGLE_CLIENT_ID", default="")
+GOOGLE_CLIENT_SECRET = config("GOOGLE_CLIENT_SECRET", default="")
+
+GOOGLE_REDIRECT_URI = config(
+    "GOOGLE_REDIRECT_URI",
+    default="http://127.0.0.1:8000/api/notifications/google/callback/"
+)
+
+GOOGLE_TOKEN_ENCRYPTION_KEY = config(
+    "GOOGLE_TOKEN_ENCRYPTION_KEY",
+    default=""
+)
+
+GOOGLE_GMAIL_SCOPES = [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.send",
+]
+
+
 
 # ---------------------------------------------------------------- Database
 if os.getenv("DB_ENGINE", "").lower() in ("postgres", "postgresql"):
@@ -161,6 +207,54 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
+
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+load_dotenv(BASE_DIR / ".env")
+
+
+# ==========================================
+# INTERVUE EMAIL CONFIGURATION
+# ==========================================
+
+EMAIL_BACKEND = os.getenv(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.smtp.EmailBackend"
+)
+
+EMAIL_HOST = os.getenv(
+    "EMAIL_HOST",
+    "smtp.gmail.com"
+)
+
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+
+EMAIL_USE_TLS = os.getenv(
+    "EMAIL_USE_TLS",
+    "True"
+).lower() == "true"
+
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+
+DEFAULT_FROM_EMAIL = os.getenv(
+    "DEFAULT_FROM_EMAIL",
+    EMAIL_HOST_USER
+)
+
+# ==========================================
+# FRONTEND CONFIGURATION
+# ==========================================
+
+FRONTEND_URL = os.getenv(
+    "FRONTEND_URL",
+    "http://localhost:5173"
+)
 
 # ---------------------------------------------------------------- CORS
 CORS_ALLOWED_ORIGINS = [

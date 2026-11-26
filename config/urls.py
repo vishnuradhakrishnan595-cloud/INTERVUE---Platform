@@ -17,6 +17,11 @@ urlpatterns = [
     path("api/", include("recruitment.urls")),
     path("api/", include("interviews.urls")),
     path("api/ai/", include("ai_engine.urls")),
+
+    path(
+        "api/notifications/",
+        include("notifications.urls")
+    ),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

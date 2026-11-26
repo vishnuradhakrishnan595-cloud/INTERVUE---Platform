@@ -1,4 +1,7 @@
 """Business logic shared by views: notifications, AI screening, status changes, scorecards."""
+import io
+import logging
+
 from django.conf import settings
 from django.db.models import Avg
 
@@ -6,6 +9,7 @@ from accounts.models import CandidateProfile
 from ai_engine.services import matcher
 
 from .models import Application, ApplicationStatusHistory, CandidateScore, Notification
+from notifications.services import BrevoEmailError, send_application_status_email
 
 STATUS_MESSAGES = {
     "screening": "Your application is being screened.",
@@ -18,6 +22,8 @@ STATUS_MESSAGES = {
     "withdrawn": "Your application has been withdrawn.",
     "hired": "Welcome aboard! Your hiring is confirmed.",
 }
+
+logger = logging.getLogger(__name__)
 
 
 def notify(user, title, message="", ntype="info", link=""):
@@ -43,6 +49,10 @@ def change_status(application, new_status, by=None, note="", notify_candidate=Tr
     if notify_candidate and new_status in STATUS_MESSAGES:
         notify(application.candidate, f"Application update: {application.job.title}",
                STATUS_MESSAGES[new_status], "application", f"/applications/{application.pk}")
+        try:
+            send_application_status_email(application, new_status)
+        except BrevoEmailError:
+            logger.exception("Application status email could not be submitted to Brevo")
     return application
 
 
@@ -115,3 +125,66 @@ def recompute_scorecard(application):
     card.suggested_recommendation = ("strong_hire" if o >= 85 else "hire" if o >= 70 else "hold" if o >= 55 else "no_hire")
     card.save()
     return card
+
+
+def build_offer_pdf(offer):
+    """Generate a small text-only PDF offer attachment in memory."""
+    app = offer.application
+    lines = [
+        "INTERVUE OFFER LETTER",
+        "",
+        f"Candidate: {app.candidate.full_name}",
+        f"Company: {app.job.company.name}",
+        f"Position: {offer.position}",
+        f"Salary: {offer.currency} {offer.salary}",
+        f"Employment type: {offer.get_employment_type_display()}",
+        f"Joining date: {offer.joining_date.isoformat()}",
+        f"Offer expiry: {offer.expiry_date.isoformat()}",
+    ]
+    if offer.benefits:
+        lines.extend(["", "Benefits:", *offer.benefits.splitlines()])
+
+    def pdf_text(value):
+        return str(value).replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    stream = io.BytesIO()
+    stream.write(b"%PDF-1.4\n")
+    objects = []
+
+    catalog = b"<< /Type /Catalog /Pages 2 0 R >>"
+    pages = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    page = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+    font = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+
+    text = ["BT", "/F1 12 Tf", "72 720 Td", "16 TL"]
+    for line in lines:
+        text.append(f"({pdf_text(line)}) Tj")
+        text.append("T*")
+    text.append("ET")
+    content = ("\n".join(text)).encode("latin-1", "replace")
+
+    objects.extend([catalog, pages, page, font, content])
+
+    offsets = [0]
+    pdf = bytearray(b"%PDF-1.4\n")
+    for index, obj in enumerate(objects, start=1):
+        offsets.append(len(pdf))
+        pdf.extend(f"{index} 0 obj\n".encode("ascii"))
+        if index == 5:
+            pdf.extend(f"<< /Length {len(obj)} >>\nstream\n".encode("ascii"))
+            pdf.extend(obj)
+            pdf.extend(b"\nendstream\n")
+        else:
+            pdf.extend(obj)
+            pdf.extend(b"\n")
+        pdf.extend(b"endobj\n")
+
+    xref = len(pdf)
+    pdf.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    pdf.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        pdf.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    pdf.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(pdf)

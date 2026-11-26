@@ -1,4 +1,3 @@
-
 from django.db import transaction
 from django.db.models import Avg, Count, Q
 from django.shortcuts import get_object_or_404
@@ -41,6 +40,16 @@ from .serializers import (
     RescheduleSerializer,
     ReviewEventSerializer,
     SubmitAnswerSerializer,
+)
+
+import logging
+
+from notifications.services import (
+    BrevoEmailError,
+    send_interview_assignment_email,
+    send_interview_cancellation_email,
+    send_interview_invitation_email,
+    send_interview_reschedule_email,
 )
 
 
@@ -397,6 +406,11 @@ class InterviewListCreateView(APIView):
                 f"/interviews/{interview.pk}",
             )
 
+            try:
+                send_interview_invitation_email(interview)
+            except BrevoEmailError as e:
+                logging.warning("Failed to send interview invitation email: %s", e)
+
             if interview.interviewer:
 
                 services.notify(
@@ -409,6 +423,15 @@ class InterviewListCreateView(APIView):
                     "interview",
                     f"/interviews/{interview.pk}",
                 )
+
+                try:
+                    send_interview_assignment_email(interview)
+
+                except BrevoEmailError as e:
+                    logging.warning(
+                        "Failed to send interview assignment email: %s",
+                        e,
+                    )
 
         return Response(
             InterviewSerializer(
@@ -660,6 +683,11 @@ class InterviewRescheduleView(APIView):
                     f"/interviews/{interview.pk}",
                 )
 
+        try:
+            send_interview_reschedule_email(interview)
+        except BrevoEmailError as e:
+            logging.warning("Failed to send interview reschedule email: %s", e)
+
         return Response(
             InterviewSerializer(
                 interview,
@@ -718,6 +746,11 @@ class InterviewCancelView(APIView):
                     ),
                     "interview",
                 )
+
+        try:
+            send_interview_cancellation_email(interview)
+        except BrevoEmailError as e:
+            logging.warning("Failed to send interview cancellation email: %s", e)
 
         return Response(
             InterviewSerializer(
